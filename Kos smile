@@ -1,0 +1,379 @@
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TeleportService = game:GetService("TeleportService")
+local HttpService = game:GetService("HttpService")
+
+-- انتظر حتى يتم تحميل اللاعب
+while not LocalPlayer do
+    wait()
+    LocalPlayer = Players.LocalPlayer
+end
+
+-- تحميل مكتبة Rayfield
+local Rayfield = loadstring(game:HttpGet("https://sirius.menu/rayfield"))()
+
+-- إنشاء النافذة الرئيسية
+local Window = Rayfield:CreateWindow({
+    Name = "Kos Esmael Pro",
+    LoadingTitle = "جاري التحميل...",
+    LoadingSubtitle = "النسخة المعدلة",
+    ConfigurationSaving = {
+        Enabled = true,
+        FolderName = "KosEsmaelConfig",
+        FileName = "Settings"
+    },
+    KeySystem = false
+})
+
+-- المتغيرات الأساسية
+local TargetName = ""
+local BangEnabled = false
+local BlueJobEnabled = false
+local DanceEnabled = false
+
+-- إعدادات البانج
+local BangDistance = 3
+local BangDanceSpeed = 3
+
+-- إعدادات البلوجوب
+local BlueJobDistance = 1.5
+local BlueJobHeight = 1.2
+local HeadAngle = 0
+local BlueJobDanceSpeed = 2
+
+-- تمييز الهدف
+local TargetHighlight = Instance.new("Highlight")
+TargetHighlight.FillColor = Color3.fromRGB(255, 0, 0)
+TargetHighlight.OutlineColor = Color3.fromRGB(255, 255, 0)
+TargetHighlight.Parent = game:GetService("CoreGui")
+
+-- وظيفة الحصول على الهدف
+local function GetTarget()
+    if TargetName == "" then return nil end
+    
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Name:lower():find(TargetName:lower()) then
+            return player
+        end
+    end
+    return nil
+end
+
+-- رقصة الدودة
+local DanceAnimation
+local function StartDance(danceSpeed)
+    if DanceEnabled then return end
+    
+    local char = LocalPlayer.Character
+    if not char then return end
+    
+    local humanoid = char:FindFirstChildOfClass("Humanoid")
+    if not humanoid then return end
+    
+    local animation = Instance.new("Animation")
+    animation.AnimationId = "rbxassetid://3189777795"
+    
+    DanceAnimation = humanoid:LoadAnimation(animation)
+    DanceAnimation:Play()
+    DanceAnimation:AdjustSpeed(danceSpeed)
+    
+    DanceEnabled = true
+end
+
+local function StopDance()
+    if not DanceEnabled then return end
+    
+    if DanceAnimation then
+        DanceAnimation:Stop()
+        DanceAnimation = nil
+    end
+    
+    DanceEnabled = false
+end
+
+-- نظام البانج
+local BangConnection
+local function StartBang()
+    if BangEnabled then return end
+    
+    local target = GetTarget()
+    if not target then
+        Rayfield:Notify({
+            Title = "خطأ",
+            Content = "لم يتم العثور على الهدف!",
+            Duration = 3
+        })
+        return
+    end
+    
+    BangEnabled = true
+    StartDance(BangDanceSpeed)
+    
+    BangConnection = RunService.Heartbeat:Connect(function()
+        local targetChar = target.Character
+        local myChar = LocalPlayer.Character
+        if not (targetChar and myChar) then return end
+        
+        local targetRoot = targetChar:FindFirstChild("HumanoidRootPart")
+        local myRoot = myChar:FindFirstChild("HumanoidRootPart")
+        if not (targetRoot and myRoot) then return end
+        
+        TargetHighlight.Adornee = targetChar
+        TargetHighlight.Enabled = true
+        
+        local backOffset = targetRoot.CFrame.LookVector * -BangDistance
+        local danceOffset = math.sin(os.clock() * BangDanceSpeed) * 0.3
+        local idealPosition = targetRoot.Position + backOffset + Vector3.new(0, 0.5 + danceOffset, 0)
+        
+        myRoot.CFrame = CFrame.new(myRoot.Position:Lerp(idealPosition, 0.2), targetRoot.Position)
+        myRoot.Velocity = Vector3.new(0, 0, 0)
+    end)
+end
+
+local function StopBang()
+    if not BangEnabled then return end
+    
+    BangEnabled = false
+    StopDance()
+    
+    if BangConnection then
+        BangConnection:Disconnect()
+    end
+    TargetHighlight.Enabled = false
+end
+
+-- نظام البلوجوب
+local BlueJobConnection
+local function StartBlueJob()
+    if BlueJobEnabled then return end
+    
+    local target = GetTarget()
+    if not target then
+        Rayfield:Notify({
+            Title = "خطأ",
+            Content = "لم يتم العثور على الهدف!",
+            Duration = 3
+        })
+        return
+    end
+    
+    BlueJobEnabled = true
+    StartDance(BlueJobDanceSpeed)
+    
+    BlueJobConnection = RunService.Heartbeat:Connect(function()
+        local targetChar = target.Character
+        local myChar = LocalPlayer.Character
+        if not (targetChar and myChar) then return end
+        
+        local targetRoot = targetChar:FindFirstChild("HumanoidRootPart")
+        local myRoot = myChar:FindFirstChild("HumanoidRootPart")
+        local humanoid = myChar:FindFirstChildOfClass("Humanoid")
+        if not (targetRoot and myRoot and humanoid) then return end
+        
+        TargetHighlight.Adornee = targetChar
+        TargetHighlight.Enabled = true
+        
+        local danceOffset = math.sin(os.clock() * BlueJobDanceSpeed) * 0.3
+        local frontOffset = targetRoot.CFrame.LookVector * BlueJobDistance
+        local myPos = targetRoot.Position + frontOffset + Vector3.new(0, BlueJobHeight + danceOffset, 0)
+        
+        local lookDirection = (targetRoot.Position - myPos).Unit
+        local adjustedLook = Vector3.new(
+            lookDirection.X,
+            lookDirection.Y + HeadAngle,
+            lookDirection.Z
+        ).Unit
+        
+        myRoot.CFrame = CFrame.new(myPos, myPos + adjustedLook * 10)
+        myRoot.Velocity = Vector3.new(0, 0, 0)
+        
+        humanoid.Sit = true
+        humanoid.AutoRotate = false
+    end)
+end
+
+local function StopBlueJob()
+    if not BlueJobEnabled then return end
+    
+    BlueJobEnabled = false
+    StopDance()
+    
+    if BlueJobConnection then
+        BlueJobConnection:Disconnect()
+    end
+    TargetHighlight.Enabled = false
+    
+    local char = LocalPlayer.Character
+    if char then
+        local humanoid = char:FindFirstChildOfClass("Humanoid")
+        if humanoid then
+            humanoid.Sit = false
+            humanoid.AutoRotate = true
+        end
+    end
+end
+
+-- نظام التحكم بالسيرفر
+local function rejoinServer()
+    Rayfield:Notify({
+        Title = "إعادة دخول السيرفر",
+        Content = "جاري إعادة دخول نفس السيرفر...",
+        Duration = 3
+    })
+    
+    TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LocalPlayer)
+end
+
+local function hopServer()
+    Rayfield:Notify({
+        Title = "تغيير السيرفر",
+        Content = "جاري البحث عن سيرفر جديد...",
+        Duration = 3
+    })
+    
+    local servers = {}
+    local success, result = pcall(function()
+        return HttpService:JSONDecode(game:HttpGet("https://games.roblox.com/v1/games/"..game.PlaceId.."/servers/Public?sortOrder=Desc&limit=100"))
+    end)
+    
+    if success and result.data then
+        for _, server in ipairs(result.data) do
+            if server.playing and server.id ~= game.JobId then
+                table.insert(servers, server.id)
+            end
+        end
+    end
+    
+    if #servers > 0 then
+        local randomServer = servers[math.random(1, #servers)]
+        TeleportService:TeleportToPlaceInstance(game.PlaceId, randomServer, LocalPlayer)
+    else
+        Rayfield:Notify({
+            Title = "خطأ",
+            Content = "لم يتم العثور على سيرفرات أخرى",
+            Duration = 3
+        })
+    end
+end
+
+-- إنشاء واجهة المستخدم
+local MainTab = Window:CreateTab("التحكم الرئيسي")
+
+-- اختيار الهدف
+MainTab:CreateInput({
+    Name = "اسم الهدف",
+    PlaceholderText = "أدخل اسم اللاعب",
+    RemoveTextAfterFocusLost = false,
+    Callback = function(Text)
+        TargetName = Text:lower()
+    end
+})
+
+-- إعدادات البانج
+MainTab:CreateSection("إعدادات البانج")
+
+MainTab:CreateSlider({
+    Name = "مسافة البانج",
+    Range = {1, 10},
+    Increment = 1,
+    CurrentValue = 3,
+    Callback = function(Value)
+        BangDistance = Value
+    end
+})
+
+MainTab:CreateSlider({
+    Name = "سرعة رقصة البانج",
+    Range = {1, 10},
+    Increment = 0.5,
+    CurrentValue = 3,
+    Callback = function(Value)
+        BangDanceSpeed = Value
+    end
+})
+
+MainTab:CreateButton({
+    Name = "تشغيل/إيقاف البانج",
+    Callback = function()
+        if BangEnabled then
+            StopBang()
+        else
+            StartBang()
+        end
+    end
+})
+
+-- إعدادات البلوجوب
+MainTab:CreateSection("إعدادات البلوجوب")
+
+MainTab:CreateSlider({
+    Name = "المسافة",
+    Range = {0.5, 5},
+    Increment = 0.1,
+    CurrentValue = 1.5,
+    Callback = function(Value)
+        BlueJobDistance = Value
+    end
+})
+
+MainTab:CreateSlider({
+    Name = "الارتفاع",
+    Range = {0.5, 3},
+    Increment = 0.1,
+    CurrentValue = 1.2,
+    Callback = function(Value)
+        BlueJobHeight = Value
+    end
+})
+
+MainTab:CreateSlider({
+    Name = "زاوية الرأس",
+    Range = {-1, 1},
+    Increment = 0.1,
+    CurrentValue = 0,
+    Callback = function(Value)
+        HeadAngle = Value
+    end
+})
+
+MainTab:CreateSlider({
+    Name = "سرعة رقصة البلوجوب",
+    Range = {1, 10},
+    Increment = 0.5,
+    CurrentValue = 2,
+    Callback = function(Value)
+        BlueJobDanceSpeed = Value
+    end
+})
+
+MainTab:CreateButton({
+    Name = "تشغيل/إيقاف البلوجوب",
+    Callback = function()
+        if BlueJobEnabled then
+            StopBlueJob()
+        else
+            StartBlueJob()
+        end
+    end
+})
+
+-- التحكم بالسيرفر
+local ServerTab = Window:CreateTab("التحكم بالسيرفر")
+
+ServerTab:CreateSection("خيارات السيرفر")
+
+ServerTab:CreateButton({
+    Name = "إعادة دخول السيرفر",
+    Callback = function()
+        rejoinServer()
+    end
+})
+
+ServerTab:CreateButton({
+    Name = "تغيير السيرفر",
+    Callback = function()
+        hopServer()
+    end
+})
